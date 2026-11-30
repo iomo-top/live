@@ -2,10 +2,8 @@
 "logo": "./logo.png",
 "wallpaper": "http://ico.top",
 "sites": [
-{"name": "爱无｜止境","key": "Czzy","type": 3,"api": "csp_CzzyAmns","searchable": 1,"filterable": 1,"quickSearch": 1,"ext": "Czzy","jar": "https://nos.netease.com/vcloud-statistic/nrtc/06f4e557-b688-4920-86c3-6f1475e9a7c2.png"
-},
-{"name": "瓜子｜影视","key": "csp_Guazi","type": 3,"api": "csp_GuaziAmns","searchable": 1,"quickSearch": 1,"changeable": 0,"ext": "Guazi","jar": "https://nos.netease.com/vcloud-statistic/nrtc/06f4e557-b688-4920-86c3-6f1475e9a7c2.png"
-},
+{"name":"爱无 |止境 ","key":"Czzy","type":3,"api":"csp_CzzyAmns","searchable":1,"filterable":1,"quickSearch":1,"ext":"Czzy","jar":"https://nos.netease.com/vcloud-statistic/nrtc/afff07ba-f997-427e-a4af-f4ccad891f78.png"},
+{"name":"瓜子┃影视","key":"csp_Guazi","type":3,"api":"csp_GuaziAmns","searchable":1,"quickSearch":1,"changeable":0,"ext":"Guazi","jar":"https://nos.netease.com/vcloud-statistic/nrtc/afff07ba-f997-427e-a4af-f4ccad891f78.png"},
 {"key": "天天","name": "天天｜影视","type": 3,"api": "csp_TTian","searchable": 1,"quickSearch": 1,"filterable": 1,"ext": "7lj763gg0939791h1l3888jig44gi291li"
 },
 {"key": "快手直播","name": "快手｜直播","type": 3,"api": "csp_KsLive","searchable": 0,"jar": "./jar/ks.jar","quickSearch": 0,"filterable": 1,"style": {"type": "rect","ratio": 1.597}},
