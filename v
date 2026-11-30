@@ -1,4 +1,4 @@
-{"spider": "https://jihulab.com/yoursmile77/TVBox/-/raw/master/Yoursmile.jar",
+{"spider": "https://jihulab.com/yoursmile66/TVBox/-/raw/main/Yoursmile.jar",
 "logo": "./logo.png",
 "wallpaper": "http://ico.top",
 "sites": [
