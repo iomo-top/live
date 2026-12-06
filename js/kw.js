@@ -1,688 +1,638 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", {
-    value: true
-});
-const axios_1 = require("axios");
-const pcapi = "https://wapi.kuwo.cn/api/www/";
-const pageSize = 30;
-let page;
+var $M8GQN$axios = require("axios");
+var $M8GQN$he = require("he");
+
+function $parcel$interopDefault(a) {
+  return a && a.__esModule ? a.default : a;
+}
+function $parcel$defineInteropFlag(a) {
+  Object.defineProperty(a, '__esModule', {value: true, configurable: true});
+}
+function $parcel$export(e, n, v, s) {
+  Object.defineProperty(e, n, {get: v, set: s, enumerable: true, configurable: true});
+}
+
+$parcel$defineInteropFlag(module.exports);
+
+$parcel$export(module.exports, "default", () => $4e63e094b4590b2b$export$2e2bcd8739ae039);
 
 
-
-// 格式化歌曲信息
-function formatMusicItem(_) {
-    let reg, Reg = (k, _) => reg = (_.N_MINFO || "").match(new RegExp('bitrate:' + k + ',format:[^,]+,size:([^;]+)'));
-    let name = _.songName || _.name || _.SONGNAME;
-    let singer = _.artist || _.ARTIST;
-    let songId = _.MUSICRID ? _.MUSICRID.split('_')[1].split('&')[0] : (_.rid || _.id);
-    let albumName = _.album || _.ALBUM;
-    let albumId = _.albumid || _.ALBUMID;
-
-    let qualities = {};
-    for (let k of [128, 320, 2000, 4000]) {
-        if (Reg(k, _)) {
-            let t = {
-                128: "low",
-                320: "standard",
-                2000: "high",
-                4000: "super"
-            } [k];
-            qualities[t] = {};
-            qualities[t].size = reg[1].replace(/\s*mb/i, " MB");
-        }
+/**
+ * 星海音乐后端 (yy.zddyr.top/lx/api) 通用取链工具
+ *
+ * 替代已失效的 lxmusicapi.onrender.com：
+ * 通过星海统一后端获取各平台播放地址（网易云/酷狗/酷我/QQ/咪咕）。
+ * 服务器需先签发 token (X-Token)，token 有效期约 5 分钟，本地提前刷新。
+ */ 
+const $d6283ddcbc551b94$var$API_BASE = "https://yy.zddyr.top/lx/api/";
+const $d6283ddcbc551b94$var$TOKEN_TTL = 240000; // 4 分钟，早于服务端 5 分钟过期
+let $d6283ddcbc551b94$var$_token = "";
+let $d6283ddcbc551b94$var$_tokenExpire = 0;
+/** 获取(并缓存)服务器令牌 */ async function $d6283ddcbc551b94$var$ensureToken() {
+    if ($d6283ddcbc551b94$var$_token && Date.now() < $d6283ddcbc551b94$var$_tokenExpire) return $d6283ddcbc551b94$var$_token;
+    const deviceId = "lx-musicfree-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const res = await (0, ($parcel$interopDefault($M8GQN$axios))).get($d6283ddcbc551b94$var$API_BASE + "token.php", {
+        params: {
+            device_id: deviceId
+        },
+        headers: {
+            "User-Agent": "lx-music",
+            "X-Client": "LX-Music-Mobile"
+        },
+        timeout: 8000
+    });
+    const tk = res.data && res.data.data && res.data.data.token;
+    if (tk) {
+        $d6283ddcbc551b94$var$_token = tk;
+        $d6283ddcbc551b94$var$_tokenExpire = Date.now() + $d6283ddcbc551b94$var$TOKEN_TTL;
     }
-    let picUrl = _.pic || _.img || _.hts_PICPATH;
-    if (!picUrl) {
-        if (_.web_albumpic_short) {
-            picUrl = "https://img2.kuwo.cn/star/albumcover/" + _.web_albumpic_short.replace(/^\d+/, '500');
-        }
-        if (!picUrl && _.MVPIC) {
-            picUrl = "https://img4.kuwo.cn/wmvpic/" + _.MVPIC.replace(/^\d+/, '500');
-        }
-        if (!picUrl && _.web_artistpic_short) {
-            picUrl = "http://img1.kuwo.cn/star/starheads/" + _.web_artistpic_short.replace(/^\d+/, '500');
-        }
+    return tk || "";
+}
+/** MusicFree 音质档位 -> 后端音质 */ const $d6283ddcbc551b94$var$qualityMap = {
+    low: "128k",
+    standard: "320k",
+    high: "flac",
+    super: "flac24bit"
+};
+/** 平台 -> 后端 source 参数 */ const $d6283ddcbc551b94$var$platformSourceMap = {
+    netease: "wy",
+    kugou: "kg",
+    kuwo: "kw",
+    qq: "qq",
+    migu: "migu"
+};
+async function $d6283ddcbc551b94$export$2e074d413efa36c6(platform, musicItem, quality) {
+    const backendSource = $d6283ddcbc551b94$var$platformSourceMap[platform];
+    const q = $d6283ddcbc551b94$var$qualityMap[quality] || "320k";
+    if (!backendSource) return "";
+    const params = {
+        source: backendSource,
+        quality: q
+    };
+    if (backendSource === "kg") {
+        // 酷狗：以 hash 为准
+        const h = musicItem.id || musicItem.hash || "";
+        params.songmid = h;
+        params.mainHash = h;
+        params.hash = h;
+        params.name = musicItem.title || "";
+    } else if (backendSource === "migu") {
+        // 咪咕：优先 copyrightId，其次 songId/id
+        params.name = musicItem.title || "";
+        params.singer = musicItem.artist || "";
+        params.songmid = musicItem.copyrightId || musicItem.id || "";
+        params.albumName = musicItem.album || "";
+    } else if (backendSource === "qq") {
+        // QQ：用 songmid
+        params.name = musicItem.title || "";
+        params.singer = musicItem.artist || "";
+        params.songmid = musicItem.songmid || musicItem.id || "";
+        params.albumName = musicItem.album || "";
+    } else {
+        params.name = musicItem.title || "";
+        params.singer = musicItem.artist || "";
+        params.songmid = musicItem.id || "";
+        params.albumName = musicItem.album || "";
     }
-    return {
-        /* 类型 */ // 0免费 1会员
-        type: (_.isListenFee || _.tpay) == 1 ? "1" : "0",
-        /* 标识 */
-        id: songId + "",
-        /* 曲名 */
-        title: name,
-        /* 作者 */
-        artist: singer,
-        /* 时长(s) */
-        duration: _.songTimeMinutes || ((_.duration || _.DURATION) * 1000), // #interval
-        /* 专辑 */
-        album: albumName,
-        /* 封面 */
-        artwork: picUrl,
-        /* 音质 */
-        qualities,
-        /* 其他 */ // 支持自定义
-        albumId, //专辑id
-        // artistId, //歌手id
-        vid: (_.mvpayinfo && _.mvpayinfo.vid) || _.mkvrid, //视频id video
-        // rid, //播客id radio
+    // 注意：不能用 async 箭头函数（安卓 Hermes 引擎不支持），必须用具名 function
+    async function doFetch(tokenValue) {
+        return (await (0, ($parcel$interopDefault($M8GQN$axios))).get($d6283ddcbc551b94$var$API_BASE, {
+            params: params,
+            headers: {
+                "X-Token": tokenValue,
+                "User-Agent": "lx-music"
+            },
+            timeout: 20000
+        })).data;
     }
+    let tk = await $d6283ddcbc551b94$var$ensureToken();
+    if (!tk) return "";
+    let data = await doFetch(tk);
+    // token 失效则刷新一次重试
+    if (!data || data.code === 403 || data.auth && (data.auth.tk_mismatch || data.auth.tk_error)) {
+        $d6283ddcbc551b94$var$_token = "";
+        $d6283ddcbc551b94$var$_tokenExpire = 0;
+        tk = await $d6283ddcbc551b94$var$ensureToken();
+        if (tk) data = await doFetch(tk);
+    }
+    if (data && data.code === 200 && data.url) return String(data.url);
+    return "";
 }
 
 
-
-// 格式化歌单信息
-function formatSheetItem(_) {
+const $4e63e094b4590b2b$var$pageSize = 30;
+function $4e63e094b4590b2b$var$artworkShort2Long(albumpicShort) {
+    var _a;
+    const firstSlashOfAlbum = (_a = albumpicShort === null || albumpicShort === void 0 ? void 0 : albumpicShort.indexOf("/")) !== null && _a !== void 0 ? _a : -1;
+    return firstSlashOfAlbum !== -1 ? `https://img4.kuwo.cn/star/albumcover/1080${albumpicShort.slice(firstSlashOfAlbum)}` : undefined;
+}
+function $4e63e094b4590b2b$var$formatMusicItem(_) {
     return {
-        /* 类型 */ // 2歌单
-        type: "2",
-        /* 歌单id */
-        id: _.sourceid || _.playlistid || _.id || _.ARTISTID || _.albumid,
-        /* 标题 */
-        title: _.name || _.album,
-        /* 作者 */
-        artist: _.artist || _.uname || _.userName,
-        /* 封面图 */
-        // coverImg: "",
-        artwork: _.hts_img || _.img || _.pic,
-        /* 描述 */
-        description: _.pub || _.info || _.intro || _.albuminfo,
-        /* 作品总数 */
-        worksNum: _.total,
-        /* 其他参数 */
-        date: _.releaseDate, // 更新时间
-        // tags: [], // 歌单标签
-        // playCount, // 播放数
+        id: _.MUSICRID.replace("MUSIC_", ""),
+        artwork: $4e63e094b4590b2b$var$artworkShort2Long(_.web_albumpic_short),
+        title: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.NAME || ""),
+        artist: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.ARTIST || ""),
+        album: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.ALBUM || ""),
+        albumId: _.ALBUMID,
+        artistId: _.ARTISTID,
+        formats: _.FORMATS
     };
 }
-// 格式化榜单信息
-function formatToplistItem(_) {
-    _ = formatSheetItem(_);
-    _.coverImg = _.artwork;
-    _.type = "3" // 3榜单
-    return _;
-}
-// 格式化专辑信息
-function formatAlbumItem(_) {
-    _ = formatSheetItem(_);
-    _.type = "4" // 4专辑
-    return _;
-}
-
-
-
-// 格式化歌手信息
-function formatArtistItem(_) {
+function $4e63e094b4590b2b$var$formatAlbumItem(_) {
+    var _a;
     return {
-        /* 类型 */ // 5歌手
-        type: "5",
-        /* 歌手id */
-        id: _.ARTISTID || _.id,
-        /* 歌手名称 */
-        name: _.ARTIST || _.name,
-        /* 头像 */
-        avatar: _.hts_PICPATH || _.pic,
-        /* 简介 */
-        description: _.desc,
-        /* 作品总数 */
-        worksNum: _.SONGNUM || _.musicNum,
-        /* 粉丝数 */
-        // fans: 0,
-        /* 其他参数 */
+        id: _.albumid,
+        artist: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.artist || ""),
+        title: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.name || ""),
+        artwork: (_a = _.img) !== null && _a !== void 0 ? _a : $4e63e094b4590b2b$var$artworkShort2Long(_.pic),
+        description: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.info || ""),
+        date: _.pub,
+        artistId: _.artistid
     };
 }
-
-
-
-// 请求接口
-function R(x, z) {
-    let t, z = z || "1234567890abcdef";
-    if (x == "randomUUID") {
-        t = [R(8), R(4), R(4), R(4), R(12)].join("-");
-    } else {
-        t = "";
-        for (let i = 0; i < x; i++) {
-            t += z[Math.floor(Math.random() * z.length)];
-        }
-    }
-    return t
-}
-async function ajax(url, run) {
-    let res = await axios_1.default.get(url + `httpsStatus=1&reqId=${R("randomUUID")}&plat=web_www&from=`);
-    let _ = res.data.data || {};
-    if (run === true) return _;
-    let _run = {};
-
-    let list = _.data || _.list || _.albumList || [];
-    if (!run) { // 获取歌曲信息
-        list = Array.from(_.musicList || _.musiclist || _.list || []);
-        let list2 = (await getMusicInfo(list)) || [];
-
-        list = list.map((__, i) => Object.assign(__, list2[i]));
-        if (/artistMusic/.test(url)) {
-            _run.data = list.map(formatMusicItem);
-        } else {
-            _run.musicList = list.map(formatMusicItem);
-        }
-    } else {
-        if (/artistAlbum/.test(url)) {
-            _run.data = list.map(formatAlbumItem);
-        } else {
-            _run.data = list.map(run);
-        }
-    }
-    _run.isEnd = list.length < pageSize;
-    return _run;
-}
-
-
-
-// 歌单标签
-async function getRecommendSheetTags() {
-    let pinned = [{
-        title: "最新",
-        id: "classify/playlist/getRcmPlayList?order=new"
-    }, {
-        title: "热门",
-        id: "classify/playlist/getRcmPlayList?order=hot"
-    }];
-    let list = await ajax(pcapi + "classify/playlist/getRcmTagList?", true);
-    list = list[0].data.map((_, i) => ({
-        title: _.name,
-        id: "classify/playlist/getTagPlayList?id=" + _.id
-    }));
-    pinned.push(...list);
-
-    let data = [];
-    list = await ajax(pcapi + "classify/playlist/getTagList?", true);
-    list.map(_ => {
-        if (_.data.length && _.name != "专区") {
-            _.name = _.name.replace('曲风流派', '风格').replace("语言", "语种");
-            data.push({
-                title: _.name,
-                data: _.data.map(_ => ({
-                    title: _.name,
-                    id: "classify/playlist/getTagPlayList?id=" + _.id
-                }))
-            });
-        }
-    });
+function $4e63e094b4590b2b$var$formatArtistItem(_) {
     return {
-        pinned,
-        data
-    }
+        id: _.ARTISTID,
+        avatar: _.hts_PICPATH,
+        name: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.ARTIST || ""),
+        artistId: _.ARTISTID,
+        description: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.desc || ""),
+        worksNum: _.SONGNUM
+    };
 }
-
-// 歌单列表
-async function getRecommendSheetsByTag(tag, page) {
-    let path = tag.id === "" ? "rcm/index/playlist?id=rcm" : tag.id;
-    return await ajax(pcapi + path + "&pn=" + page + "&rn=" + pageSize + "&", formatSheetItem);
-}
-
-// 歌单详情
-async function getMusicSheetInfo(sheet, page) {
-    return await ajax(pcapi + "playlist/playListInfo?pid=" + sheet.id + "&pn=" + page + "&rn=" + pageSize + "&");
-}
-
-
-
-// 榜单列表
-async function getTopLists() {
-    let group = [];
-    (await ajax(pcapi + "bang/bang/bangMenu?", true)).map(_ => {
-        group.push({
-            title: _.name,
-            data: _.list.map(formatToplistItem)
-        });
-    });
-    return group;
-}
-
-// 榜单详情
-async function getTopListDetail(top, page) {
-    return await ajax(pcapi + "bang/bang/musicList?bangId=" + top.id + "&pn=" + page + "&rn=" + pageSize + "&");
-}
-
-
-
-// 歌手详情
-async function getArtistWorks(artist, page, type) {
-    type = {
-        music: "Music",
-        album: "Album"
-    } [type];
-    return await ajax(pcapi + "artist/artist" + type + "?artistid=" + artist.id + "&pn=" + page + "&rn=" + pageSize + "&", type == "Album" && 4);
-}
-
-// 专辑详情
-async function getAlbumInfo(album, page) {
-    return await ajax(pcapi + "album/albumInfo?albumId=" + album.id + "&pn=" + page + "&rn=" + pageSize + "&");
-}
-
-
-
-// 歌曲详情
-async function getMusicInfo(resource) {
-    let isObj = !Array.isArray(resource);
-    if (isObj) {
-        resource = [resource];
-    }
-    resource = resource.map(_ => _.id || _.rid).join(",");
-    let _res = (
-        await axios_1.default.get(`http://musicpay.kuwo.cn/music.pay`, {
-            params: {
-                op: "query",
-                action: "play",
-                ids: resource
-            }
-        })
-    ).data;
-    if (isObj) {
-        _res.songs = formatMusicItem(_res.songs[0]);
-        let artwork = (await getMusicArtwork(_res.songs.id));
-        _res.songs.artwork = artwork || _res.songs.artwork;
-    }
-    return _res.songs;
-}
-
-// 获取封面
-async function getMusicArtwork(musicId) {
-    let res = (
-        await axios_1.default.get(`http://artistpicserver.kuwo.cn/pic.web`, {
-            params: {
-                type: "rid_pic",
-                pictype: "url",
-                size: "500",
-                rid: musicId
-            }
-        })
-    ).data || "";
-    return res.replace("NO_PIC", "");
-}
-
-// 获取链接(url)
-async function getMediaSource(musicItem, quality) {
-    let url;
-    try {
-        let {
-            source
-        } = env && env.getUserVariables();
-        if (source && source != "") {
-            let mobi = (await axios_1.default.get("http://nmobi.kuwo.cn/mobi.s", {
-                params: {
-                    f: "web",
-                    source: source,
-                    user: 0,
-                    type: "convert_url_with_sign",
-                    rid: musicItem.id,
-                    br: {
-                        "low": "128kmp3",
-                        "standard": "320kmp3",
-                        "high": "2000kflac",
-                        "super": "20000kflac",
-                    } [quality],
-                },
-                headers: {
-                    "User-Agent": "okhttp/4.10.0"
-                }
-            })).data;
-            url = mobi.data.url.split("?")[0];
-        } else {
-            url = (await ajax(
-                pcapi.replace(/(api\/)/, '$1v1/') + "music/playUrl?mid=" + musicItem.id + "&type=music&", true
-            )).url;
-        }
-    } catch (e) {}
-    if (url && url != "" && url != "None") {
-        return {
-            url
-        };
-    } else {
-        // console.log("调用解析");
-        return await getMediaProxys(musicItem, quality);
-    }
-}
-
-// 从解析获取链接 (lx-music-api-server)
-// 基于 https://github.com/lxmusics/lx-music-api-server 实现的五个公益音源
-async function getMediaProxys(musicItem, quality, err_i = 0) {
-    let lxQuality = {
-        low: "128k",
-        high: "320k",
-        lossless: "flac",
-        super: "flac24bit"
-    } [quality];
-    let url, rawLrc, artwork, res;
-    try {
-        switch (String(err_i)) {
-            case "0": // By: ikun0014
-                // 反馈群组: https://t.me/ikunshare_qun
-                // MusicFree: https://api.ikunshare.com/subscription_卡密.json
-                // LX Music: https://api.ikunshare.com/script?key=卡密
-                let { // 获取密匙
-                    ikun_key
-                } = env && env.getUserVariables();
-                res = (
-                    await axios_1.default.get(`https://api.ikunshare.com/url`, {
-                        params: {
-                            source: "kw",
-                            songId: musicItem.id,
-                            quality: lxQuality
-                        },
-                        headers: {
-                            "X-Request-Key": ikun_key || "",
-                            "User-Agent": "lx-music-mobile/2.0.0"
-                        }
-                    })
-                ).data;
-                url = res.url;
-                if (url) return {
-                    url
-                };
-                break;
-            case "1": // By: 微信公众号@元力菌
-                // 反馈群组：null
-                // MusicFree: https://13413.kstore.vip/yuanli/元力音乐.json
-                // LX Music: null
-                res = (
-                    await axios_1.default.get(`https://music.haitangw.cc/music/kw.php`, {
-                        params: {
-                            level: {
-                                "low": "exhigh",
-                                "standard": "exhigh",
-                                "high": "lossless",
-                                "super": "lossless"
-                            } [quality],
-                            id: musicItem.id
-                        }
-                    })
-                ).data;
-                url = res.data.url;
-                if (url) return {
-                    rawLrc: res.data.lrc,
-                    url
-                }
-                break;
-            case "4": // By: Huibq
-                // 反馈群组：https://t.me/+Xh7BWUUPqUZlMDU1
-                // MusicFree: https://fastly.jsdelivr.net/gh/Huibq/keep-alive/Music_Free/myPlugins.json
-                // LX Music: https://fastly.jsdelivr.net/gh/Huibq/keep-alive/render_api.js
-                res = (
-                    await axios_1.default.get(`https://lxmusicapi.onrender.com/url/kw/${musicItem.id}/${ quality=="low"?"128k":"320k" }`, {
-                        headers: {
-                            "X-Request-Key": "share-v2",
-                            "User-Agent": "lx-music-mobile/2.0.0"
-                        }
-                    })
-                ).data;
-                url = res.url;
-                if (url) return {
-                    url,
-                }
-                break;
-        }
-    } catch (err) {}
-    if (err_i < 5) {
-        return await getMediaProxys(musicItem, quality, err_i + 1);
-    } else {
-        return null;
-    }
-}
-
-// 获取歌词(lrc)
-async function getLyric(musicItem) {
-    let lrc, t1 = musicItem.id;
-    try { // 备用
-        lrc = await ajax("https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=" + t1 + "&", true) || {};
-        lrc = (lrc.lrclist || lrc.lrc || []).map(_ => {
-            let s = ((_.time - 0) % 60).toFixed(3).padStart(6, '0');
-            let m = ((_.time - s) / 60).toFixed(0).padStart(2, '0');
-            return `[${m}:${s}]` + _.lineLyric
-        }).join('\n');
-    } catch (e) {}
+function $4e63e094b4590b2b$var$formatMusicSheet(_) {
     return {
-        rawLrc: lrc || ""
-    }
+        id: _.playlistid,
+        title: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.name || ""),
+        artist: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.nickname || ""),
+        artwork: _.pic,
+        playCount: _.playcnt,
+        description: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.intro || ""),
+        worksNum: _.songnum
+    };
 }
-
-
-
-// 实现搜索
-async function search(query, page, type) {
-    let _type = {
-        "免费": {
+async function $4e63e094b4590b2b$var$searchMusic(query, page) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios)))({
+        method: "get",
+        url: `http://search.kuwo.cn/r.s`,
+        params: {
+            client: "kt",
+            all: query,
+            pn: page - 1,
+            rn: $4e63e094b4590b2b$var$pageSize,
+            uid: 2574109560,
+            ver: "kwplayer_ar_8.5.4.2",
+            vipver: 1,
             ft: "music",
-            noVipver: true,
-            mat: formatMusicItem
-        },
-        "music": {
-            ft: "music",
-            mat: formatMusicItem
-        },
-        "sheet": {
-            ft: "playlist",
-            mat: formatSheetItem
-        },
-        "album": {
+            cluster: 0,
+            strategy: 2012,
+            encoding: "utf8",
+            rformat: "json",
+            vermerge: 1,
+            mobi: 1
+        }
+    })).data;
+    const songs = res.abslist.map($4e63e094b4590b2b$var$formatMusicItem);
+    return {
+        isEnd: (+res.PN + 1) * +res.RN >= +res.TOTAL,
+        data: songs
+    };
+}
+async function $4e63e094b4590b2b$var$searchAlbum(query, page) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios)))({
+        method: "get",
+        url: `http://search.kuwo.cn/r.s`,
+        params: {
+            all: query,
             ft: "album",
-            mat: formatAlbumItem
-        },
-        "artist": {
-            ft: "artist",
-            mat: formatArtistItem
-        },
-        "lyric": {
-            ft: "lyric",
-            mat: formatMusicItem
+            itemset: "web_2013",
+            client: "kt",
+            pn: page - 1,
+            rn: $4e63e094b4590b2b$var$pageSize,
+            rformat: "json",
+            encoding: "utf8",
+            pcjson: 1
         }
-    } [type];
-    let p = {
-        // 必要参数
-        rformat: "json", // 返回格式
-        encoding: "utf8", // 编码方式
-        ft: _type.ft, // 搜索类型
-        rn: pageSize, // 获取30个
-        pn: page - 1, // 当前页数
-        all: query, // 搜索的关键词
-        vipver: "MUSIC_8.0.3.0_BCS75", // 此参数存在时会返回vip歌曲
-
-        // 下面是非必要参数
-        mobi: 1, // APP端？ #限制返回的参数大小
-        newsearch: 1, // 新搜索数据？
-        searchapi: 7, // api序号？
-        issubtitle: 1, // 是否包含关键词？
-        vermerge: 1, // 未知参数
-        strategy: 2012,
-        show_copyright_off: 1,
-        correct: 1,
-        cluster: 0,
-        client: "kt",
-        spPrivilege: 0,
-        newver: 3
-        // 还有一些其他参数
-    }
-    if (_type.noVipver) {
-        delete p.vipver;
-    }
-    if (_type.ft == "album") {
-        p.albumver = 1; // 获取专辑信息
-    } else if (_type.ft == "lyric") {
-        delete p.all;
-        p.ft = "music";
-        p.lrccontent = query;
-    }
-    let _ = (
-        await axios_1.default.get(`http://search.kuwo.cn/r.s`, {
-            params: p
-        })
-    ).data;
-    let list = _.abslist || _.albumlist || [];
+    })).data;
+    const albums = res.albumlist.map($4e63e094b4590b2b$var$formatAlbumItem);
     return {
-        isEnd: list.length < pageSize,
-        data: list.map(_type.mat)
-    }
-}
-
-
-
-// 格式化评论信息
-function formatComment(_) {
-    return {
-        // 评论ID
-        id: _.id,
-        // 用户名
-        nickName: _.u_name,
-        // 头像
-        avatar: _.u_pic,
-        // 评论内容
-        comment: _.msg,
-        // 点赞数
-        like: _.like_num,
-        // 评论时间
-        createAt: _.time * 1000,
-        // 地址
-        location: 0,
-        // 回复
-        replies: (_.child_comments || []).map(formatComment),
-        /* 其他参数 */
-        type: "11" // 11评论
+        isEnd: (+res.PN + 1) * +res.RN >= +res.TOTAL,
+        data: albums
     };
 }
-// 获取评论
-async function getMusicComments(musicItem, page) {
-    let _ = (
-        await axios_1.default.get(`http://ncomment.kuwo.cn/com.s`, {
-            params: {
-                f: "web",
-                type: "get_comment",
-                aapiver: 1,
-                prod: "kwplayer_ar_10.5.2.0",
-                digest: 15,
-                sid: musicItem.id,
-                start: (page - 1) * pageSize,
-                msgflag: 1,
-                count: pageSize,
-                newver: 3,
-                uid: 0
-            }
-        })
-    ).data;
-    let list = _.comments;
-    return {
-        isEnd: list.length < pageSize,
-        data: list.map(formatComment)
-    }
-}
-
-
-
-// 导入歌单
-async function importMusicSheet(urlLike) {
-    let id = (urlLike.match(/^(\d+)$/) || [])[1];
-    if (!urlLike.match(/kuwo\.cn/i)) {
-        return false;
-    }
-    if (!id) {
-        id = (urlLike.match(/(\/playlist(_detail)?\/|[\?\&]pid=)(\d+)/i) || [])[3];
-    }
-    if (!id) {
-        return false;
-    }
-
-    // 手动遍历歌单数据
-    let e = 0;
-    let page = 1;
-    let list = [];
-    do {
-        try {
-            let {
-                isEnd,
-                musicList
-            } = await getMusicSheetInfo({
-                id
-            }, page);
-            list.push(...musicList);
-            if (isEnd) {
-                break;
-            }
-        } catch (err) {
-            if (e > 3) {
-                break;
-            } else {
-                page--;
-                e++;
-            }
+async function $4e63e094b4590b2b$var$searchArtist(query, page) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios)))({
+        method: "get",
+        url: `http://search.kuwo.cn/r.s`,
+        params: {
+            all: query,
+            ft: "artist",
+            itemset: "web_2013",
+            client: "kt",
+            pn: page - 1,
+            rn: $4e63e094b4590b2b$var$pageSize,
+            rformat: "json",
+            encoding: "utf8",
+            pcjson: 1
         }
-    } while (page++);
-    return list;
+    })).data;
+    const artists = res.abslist.map($4e63e094b4590b2b$var$formatArtistItem);
+    return {
+        isEnd: (+res.PN + 1) * +res.RN >= +res.TOTAL,
+        data: artists
+    };
 }
-
-
-
-// 导入歌曲
-async function importMusicItem(urlLike) {
-    let id = (urlLike.match(/^(\d+)$/) || [])[1];
-    if (!urlLike.match(/kuwo\.cn/i)) {
-        return false;
-    }
-    if (!id) {
-        id = (urlLike.match(/(\/yinyue\/|\/play_detail\/|[\?\&][mr]?id=(MUSIC_)?)(\d+)/i) || [])[3];
-    }
-    if (!id) {
-        return false;
-    }
-    return await getMusicInfo({
-        id
+async function $4e63e094b4590b2b$var$searchMusicSheet(query, page) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios)))({
+        method: "get",
+        url: `http://search.kuwo.cn/r.s`,
+        params: {
+            all: query,
+            ft: "playlist",
+            itemset: "web_2013",
+            client: "kt",
+            pn: page - 1,
+            rn: $4e63e094b4590b2b$var$pageSize,
+            rformat: "json",
+            encoding: "utf8",
+            pcjson: 1
+        }
+    })).data;
+    const musicSheets = res.abslist.map($4e63e094b4590b2b$var$formatMusicSheet);
+    return {
+        isEnd: (+res.PN + 1) * +res.RN >= +res.TOTAL,
+        data: musicSheets
+    };
+}
+async function $4e63e094b4590b2b$var$getArtistMusicWorks(artistItem, page) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios)))({
+        method: "get",
+        url: `http://search.kuwo.cn/r.s`,
+        params: {
+            pn: page - 1,
+            rn: $4e63e094b4590b2b$var$pageSize,
+            artistid: artistItem.id,
+            stype: "artist2music",
+            sortby: 0,
+            alflac: 1,
+            show_copyright_off: 1,
+            pcmp4: 1,
+            encoding: "utf8",
+            plat: "pc",
+            thost: "search.kuwo.cn",
+            vipver: "MUSIC_9.1.1.2_BCS2",
+            devid: "38668888",
+            newver: 1,
+            pcjson: 1
+        }
+    })).data;
+    const songs = res.musiclist.map((_)=>{
+        return {
+            id: _.musicrid,
+            artwork: $4e63e094b4590b2b$var$artworkShort2Long(_.web_albumpic_short),
+            title: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.name || ""),
+            artist: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.artist || ""),
+            album: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.album || ""),
+            albumId: _.albumid,
+            artistId: _.artistid,
+            formats: _.formats
+        };
+    });
+    return {
+        isEnd: (+res.pn + 1) * $4e63e094b4590b2b$var$pageSize >= +res.total,
+        data: songs
+    };
+}
+async function $4e63e094b4590b2b$var$getArtistAlbumWorks(artistItem, page) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios)))({
+        method: "get",
+        url: `http://search.kuwo.cn/r.s`,
+        params: {
+            pn: page - 1,
+            rn: $4e63e094b4590b2b$var$pageSize,
+            artistid: artistItem.id,
+            stype: "albumlist",
+            sortby: 1,
+            alflac: 1,
+            show_copyright_off: 1,
+            pcmp4: 1,
+            encoding: "utf8",
+            plat: "pc",
+            thost: "search.kuwo.cn",
+            vipver: "MUSIC_9.1.1.2_BCS2",
+            devid: "38668888",
+            newver: 1,
+            pcjson: 1
+        }
+    })).data;
+    const albums = res.albumlist.map($4e63e094b4590b2b$var$formatAlbumItem);
+    return {
+        isEnd: (+res.pn + 1) * $4e63e094b4590b2b$var$pageSize >= +res.total,
+        data: albums
+    };
+}
+async function $4e63e094b4590b2b$var$getArtistWorks(artistItem, page, type) {
+    if (type === "music") return $4e63e094b4590b2b$var$getArtistMusicWorks(artistItem, page);
+    else if (type === "album") return $4e63e094b4590b2b$var$getArtistAlbumWorks(artistItem, page);
+}
+async function $4e63e094b4590b2b$var$getLyric(musicItem) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios))).get("http://m.kuwo.cn/newh5/singles/songinfoandlrc", {
+        params: {
+            musicId: musicItem.id,
+            httpStatus: 1
+        }
+    })).data;
+    const list = res.data.lrclist;
+    return {
+        rawLrc: list.map((_)=>`[${_.time}]${_.lineLyric}`).join("\n")
+    };
+}
+async function $4e63e094b4590b2b$var$getAlbumInfo(albumItem) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios)))({
+        method: "get",
+        url: `http://search.kuwo.cn/r.s`,
+        params: {
+            pn: 0,
+            rn: 100,
+            albumid: albumItem.id,
+            stype: "albuminfo",
+            sortby: 0,
+            alflac: 1,
+            show_copyright_off: 1,
+            pcmp4: 1,
+            encoding: "utf8",
+            plat: "pc",
+            thost: "search.kuwo.cn",
+            vipver: "MUSIC_9.1.1.2_BCS2",
+            devid: "38668888",
+            newver: 1,
+            pcjson: 1
+        }
+    })).data;
+    const songs = res.musiclist.map((_)=>{
+        var _a;
+        return {
+            id: _.id,
+            artwork: (_a = albumItem.artwork) !== null && _a !== void 0 ? _a : res.img,
+            title: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.name || ""),
+            artist: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.artist || ""),
+            album: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.album || ""),
+            albumId: albumItem.id,
+            artistId: _.artistid,
+            formats: _.formats
+        };
+    });
+    return {
+        musicList: songs
+    };
+}
+async function $4e63e094b4590b2b$var$getTopLists() {
+    const result = (await (0, ($parcel$interopDefault($M8GQN$axios))).get("http://wapi.kuwo.cn/api/pc/bang/list")).data.child;
+    return result.map((e)=>({
+            title: e.disname,
+            data: e.child.map((_)=>{
+                var _a, _b;
+                return {
+                    id: _.sourceid,
+                    coverImg: (_b = (_a = _.pic5) !== null && _a !== void 0 ? _a : _.pic2) !== null && _b !== void 0 ? _b : _.pic,
+                    title: _.name,
+                    description: _.intro
+                };
+            })
+        }));
+}
+async function $4e63e094b4590b2b$var$getTopListDetail(topListItem) {
+    const res = await (0, ($parcel$interopDefault($M8GQN$axios))).get(`http://kbangserver.kuwo.cn/ksong.s`, {
+        params: {
+            from: "pc",
+            fmt: "json",
+            pn: 0,
+            rn: 80,
+            type: "bang",
+            data: "content",
+            id: topListItem.id,
+            show_copyright_off: 0,
+            pcmp4: 1,
+            isbang: 1,
+            userid: 0,
+            httpStatus: 1
+        }
+    });
+    return Object.assign(Object.assign({}, topListItem), {
+        musicList: res.data.musiclist.map((_)=>{
+            return {
+                id: _.id,
+                title: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.name || ""),
+                artist: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.artist || ""),
+                album: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.album || ""),
+                albumId: _.albumid,
+                artistId: _.artistid,
+                formats: _.formats
+            };
+        })
     });
 }
-
-
-
-// 返回函数
-module.exports = {
-    platform: "酷我音乐",
-    author: "'',
-    version: "1.0",
-    appVersion: ">0.5.0",
+async function $4e63e094b4590b2b$var$getMusicSheetResponseById(id, page, pagesize = 50) {
+    return (await (0, ($parcel$interopDefault($M8GQN$axios))).get(`http://nplserver.kuwo.cn/pl.svc`, {
+        params: {
+            op: "getlistinfo",
+            pid: id,
+            pn: page - 1,
+            rn: pagesize,
+            encode: "utf8",
+            keyset: "pl2012",
+            vipver: "MUSIC_9.1.1.2_BCS2",
+            newver: 1
+        }
+    })).data;
+}
+async function $4e63e094b4590b2b$var$importMusicSheet(urlLike) {
+    var _a, _b;
+    let id;
+    if (!id) id = (_a = urlLike.match(/https?:\/\/www\/kuwo\.cn\/playlist_detail\/(\d+)/)) === null || _a === void 0 ? void 0 : _a[1];
+    if (!id) id = (_b = urlLike.match(/https?:\/\/m\.kuwo\.cn\/h5app\/playlist\/(\d+)/)) === null || _b === void 0 ? void 0 : _b[1];
+    if (!id) id = urlLike.match(/^\s*(\d+)\s*$/);
+    if (!id) return;
+    let page = 1;
+    let totalPage = 30;
+    let musicList = [];
+    while(page < totalPage){
+        try {
+            const data = await $4e63e094b4590b2b$var$getMusicSheetResponseById(id, page, 80);
+            totalPage = Math.ceil(data.total / 80);
+            if (isNaN(totalPage)) totalPage = 1;
+            musicList = musicList.concat(data.musicList.map((_)=>({
+                    id: _.id,
+                    title: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.name || ""),
+                    artist: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.artist || ""),
+                    album: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.album || ""),
+                    albumId: _.albumid,
+                    artistId: _.artistid,
+                    formats: _.formats
+                })));
+        } catch (_c) {}
+        await new Promise((resolve)=>{
+            setTimeout((args)=>{
+                resolve(args);
+            }, 200 + Math.random() * 100);
+        });
+        ++page;
+    }
+    return musicList;
+}
+async function $4e63e094b4590b2b$var$getRecommendSheetTags() {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios))).get(`http://wapi.kuwo.cn/api/pc/classify/playlist/getTagList?cmd=rcm_keyword_playlist&user=0&prod=kwplayer_pc_9.0.5.0&vipver=9.0.5.0&source=kwplayer_pc_9.0.5.0&loginUid=0&loginSid=0&appUid=76039576`)).data.data;
+    const data = res.map((group)=>({
+            title: group.name,
+            data: group.data.map((_)=>({
+                    id: _.id,
+                    digest: _.digest,
+                    title: _.name
+                }))
+        })).filter((item)=>item.data.length);
+    const pinned = [
+        {
+            id: "1848",
+            title: "翻唱"
+        },
+        {
+            id: "621",
+            title: "网络"
+        },
+        {
+            title: "伤感",
+            id: "146"
+        },
+        {
+            title: "欧美",
+            id: "35"
+        }
+    ];
+    return {
+        data: data,
+        pinned: pinned
+    };
+}
+async function $4e63e094b4590b2b$var$getRecommendSheetsByTag(tag, page) {
+    const pageSize = 20;
+    let res;
+    if (tag.id) {
+        if (tag.digest === "10000") res = (await (0, ($parcel$interopDefault($M8GQN$axios))).get(`http://wapi.kuwo.cn/api/pc/classify/playlist/getTagPlayList?loginUid=0&loginSid=0&appUid=76039576&pn=${page - 1}&id=${tag.id}&rn=${pageSize}`)).data.data;
+        else {
+            let digest43Result = (await (0, ($parcel$interopDefault($M8GQN$axios))).get(`http://mobileinterfaces.kuwo.cn/er.s?type=get_pc_qz_data&f=web&id=${tag.id}&prod=pc`)).data;
+            res = {
+                total: 0,
+                data: digest43Result.reduce((prev, curr)=>[
+                        ...prev,
+                        ...curr.list
+                    ])
+            };
+        }
+    } else res = (await (0, ($parcel$interopDefault($M8GQN$axios))).get(`https://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList?loginUid=0&loginSid=0&appUid=76039576&&pn=${page - 1}&rn=${pageSize}&order=hot`)).data.data;
+    const isEnd = page * pageSize >= res.total;
+    return {
+        isEnd: isEnd,
+        data: res.data.map((_)=>({
+                title: _.name,
+                artist: _.uname,
+                id: _.id,
+                artwork: _.img,
+                playCount: _.listencnt,
+                createUserId: _.uid
+            }))
+    };
+}
+async function $4e63e094b4590b2b$var$getMusicSheetInfo(sheet, page) {
+    const res = await $4e63e094b4590b2b$var$getMusicSheetResponseById(sheet.id, page, $4e63e094b4590b2b$var$pageSize);
+    return {
+        isEnd: page * $4e63e094b4590b2b$var$pageSize >= res.total,
+        musicList: res.musiclist.map((_)=>({
+                id: _.id,
+                title: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.name || ""),
+                artist: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.artist || ""),
+                album: (0, ($parcel$interopDefault($M8GQN$he))).decode(_.album || ""),
+                albumId: _.albumid,
+                artistId: _.artistid,
+                formats: _.formats
+            }))
+    };
+}
+const $4e63e094b4590b2b$var$qualityLevels = {
+    low: "128k",
+    standard: "320k",
+    high: "flac",
+    super: "flac24bit"
+};
+async function $4e63e094b4590b2b$var$getMediaSource(musicItem, quality) {
+    // 酷我：通过星海后端取链（替代已失效的 lxmusicapi.onrender.com）
+    const url = await (0, $d6283ddcbc551b94$export$2e074d413efa36c6)("kuwo", musicItem, quality);
+    return {
+        url: url
+    };
+}
+async function $4e63e094b4590b2b$var$getMusicInfo(musicItem) {
+    const res = (await (0, ($parcel$interopDefault($M8GQN$axios))).get("http://m.kuwo.cn/newh5/singles/songinfoandlrc", {
+        params: {
+            musicId: musicItem.id,
+            httpStatus: 1
+        }
+    })).data;
+    const originalUrl = res.data.songinfo.pic;
+    let picUrl;
+    if (originalUrl.includes("starheads/")) picUrl = originalUrl.replace(/starheads\/\d+/, "starheads/800");
+    else if (originalUrl.includes("albumcover/")) picUrl = originalUrl.replace(/albumcover\/\d+/, "albumcover/800");
+    return {
+        artwork: picUrl
+    };
+}
+async function $4e63e094b4590b2b$var$search(query, page, type) {
+    if (type === "music") return await $4e63e094b4590b2b$var$searchMusic(query, page);
+    if (type === "album") return await $4e63e094b4590b2b$var$searchAlbum(query, page);
+    if (type === "artist") return await $4e63e094b4590b2b$var$searchArtist(query, page);
+    if (type === "sheet") return await $4e63e094b4590b2b$var$searchMusicSheet(query, page);
+}
+const $4e63e094b4590b2b$var$pluginInstance = {
+    platform: "酷我",
+    author: "SoEasy",
+    version: "0.0.5",
     srcUrl: "",
-    cacheControl: "no-store",
-    description: "## By: Thomas喲  \n#### 版本: 2025.09.16  \n支持导入单曲，获取评论  \n修复更新解析，代码优化  \n支持用户变量，更改接口  \n#### 音源重定向  \n支持的插件如下  \n酷我音乐, 小蜗音乐, 元力KW  \n#### Bug反馈  \n[点我加入反馈群](http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=x8r6m0bYYon_pCgT0BRc1ohwZmkkY61Q&authKey=DpmUioCvx45WjRRBnbRT2DsJ7LL6DNY3uau%2BFKPgR%2FSKz4EgYqUjEU5tJNi%2BkNPl&noverify=0&group_code=365976134)  \n#### 支持作者  \n![支持作者](https://raw.githubusercontent.com/ThomasBy2025/hikerview/refs/heads/main/mm_facetoface_collect_qrcode_1757315185814.png)",
+    cacheControl: "no-cache",
     hints: {
         importMusicSheet: [
             "酷我APP：自建歌单-分享-复制试听链接，直接粘贴即可",
             "H5：复制URL并粘贴，或者直接输入纯数字歌单ID即可",
             "导入时间和歌单大小有关，请耐心等待"
         ],
-        importMusicItem: [
-            "酷我音乐：APP点击分享，然后复制链接",
-            "H5：复制URL并粘贴，或者直接输入纯数字歌曲ID即可"
-        ]
+        importMusicItem: []
     },
-    userVariables: [{
-        key: "source",
-        name: "渠道标识",
-        hint: "source"
-    }, {
-        key: "ikun_key",
-        name: "ikun音源卡密",
-        hint: "key"
-    }],
-    supportedSearchType: ["music", "album", "sheet", "artist", "lyric"],
-    search, // 实现搜索内容
-    importMusicSheet, // 支持导入歌单
-    importMusicItem, // 支持导入歌曲
-
-    getRecommendSheetTags, // 获取歌单标签
-    getRecommendSheetsByTag, // 获取歌单列表
-    getMusicSheetInfo, // 获取歌单详情
-
-    getTopLists, // 获取榜单列表
-    getTopListDetail, // 获取榜单详情
-
-    getArtistWorks, // 获取歌手详情
-    getAlbumInfo, // 获取专辑详情
-
-    getMusicInfo, // 获取歌曲详情
-    getMediaSource, // 获取播放链接
-    getLyric, // 获取歌词
-    getMusicComments, // 获取歌曲评论
+    supportedSearchType: [
+        "music",
+        "album",
+        "sheet",
+        "artist"
+    ],
+    search: $4e63e094b4590b2b$var$search,
+    getMediaSource: $4e63e094b4590b2b$var$getMediaSource,
+    getMusicInfo: $4e63e094b4590b2b$var$getMusicInfo,
+    getAlbumInfo: $4e63e094b4590b2b$var$getAlbumInfo,
+    getLyric: $4e63e094b4590b2b$var$getLyric,
+    getArtistWorks: $4e63e094b4590b2b$var$getArtistWorks,
+    getTopLists: $4e63e094b4590b2b$var$getTopLists,
+    getTopListDetail: $4e63e094b4590b2b$var$getTopListDetail,
+    importMusicSheet: $4e63e094b4590b2b$var$importMusicSheet,
+    getRecommendSheetTags: $4e63e094b4590b2b$var$getRecommendSheetTags,
+    getRecommendSheetsByTag: $4e63e094b4590b2b$var$getRecommendSheetsByTag,
+    getMusicSheetInfo: $4e63e094b4590b2b$var$getMusicSheetInfo
 };
+$4e63e094b4590b2b$var$search("童话镇", 1, "music").then((res)=>{
+    console.log(res);
+    $4e63e094b4590b2b$var$getMediaSource(res.data[0], "standard").then((res)=>{
+        console.log(res);
+    });
+    $4e63e094b4590b2b$var$getLyric(res.data[0]).then((res)=>{
+        console.log(res);
+    });
+});
+var $4e63e094b4590b2b$export$2e2bcd8739ae039 = $4e63e094b4590b2b$var$pluginInstance;
+
+
+//# sourceMappingURL=htqyy.js.map
